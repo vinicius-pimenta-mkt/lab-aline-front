@@ -31,7 +31,7 @@ export default function Reports() {
   const [periodFilter, setPeriodFilter] = useState("mes");
   
   const [completedServices, setCompletedServices] = useState<CompletedService[]>([]);
-  const [despesasGerais, setDespesasGerais] = useState<any[]>([]); // <-- ESTADO ADICIONADO
+  const [despesasGerais, setDespesasGerais] = useState<any[]>([]);
   const [monthlyData, setMonthlyData] = useState<MonthlyData[]>([]);
   const [costsDistribution, setCostsDistribution] = useState<{name: string, value: number}[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<{name: string, value: number}[]>([]);
@@ -55,7 +55,7 @@ export default function Reports() {
         const data = response.data || {};
 
         setCompletedServices(data.completedServices || []);
-        setDespesasGerais(data.despesasGerais || []); // <-- CARGA DAS DESPESAS
+        setDespesasGerais(data.despesasGerais || []);
         setMonthlyData((data.monthlyData || []).map((d: any) => ({ ...d, month: formatMonthLabel(d.month) })));
         setCostsDistribution(data.costsDistribution || []);
         setPaymentMethods(data.paymentMethods || []);
@@ -92,16 +92,11 @@ export default function Reports() {
   };
 
   // =========================================================================
-  // NOVA FUNÇÃO DE GERAR PDF DO RELATÓRIO: Documento HTML limpo
+  // FUNÇÃO DE EXPORTAR RELATÓRIO: Compatível com iPhone / Safari via Blob URL
   // =========================================================================
   const exportarRelatorio = () => {
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      toast.error("O bloqueador de pop-ups impediu a geração do PDF. Permita pop-ups para este site.");
-      return;
-    }
-
     const dataEmissao = new Date().toLocaleDateString('pt-BR');
+    const logoUrl = `${window.location.origin}/logoaline.png`;
     
     let rowsHtml = '';
     completedServices.forEach((service) => {
@@ -118,7 +113,6 @@ export default function Reports() {
       `;
     });
 
-    // LISTAGEM DE DESPESAS GERAIS NO PDF
     if (despesasGerais.length > 0) {
       rowsHtml += `<tr><td colspan="7" style="background: #f5f5f5; font-weight: bold; padding: 10px 8px; font-size:11px; border-top: 2px solid #000;">DESPESAS GERAIS DO LABORATÓRIO</td></tr>`;
       despesasGerais.forEach((desp) => {
@@ -143,31 +137,40 @@ export default function Reports() {
       <html>
       <head>
         <title>Relatorio_Financeiro_Aline_Antunes</title>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
-          @page { margin: 15mm; size: A4 portrait; }
+          @page { margin: 12mm; size: A4 portrait; }
           body { font-family: Arial, sans-serif; color: #000; font-size: 11px; line-height: 1.4; padding: 10px; }
-          .header { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; display: flex; align-items: center; gap: 20px;}
-          .header img { width: 80px; height: 80px; object-fit: contain; }
+          .header { border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+          .header img { width: 72px; height: 72px; object-fit: contain; }
           .header-text h1 { font-size: 16px; margin: 0 0 5px 0; font-weight: bold; }
           .header-text p { margin: 0; }
-          .summary-cards { display: flex; justify-content: space-between; margin-bottom: 30px; gap: 10px;}
-          .card { border: 1px solid #ccc; padding: 12px; width: 25%; border-radius: 5px; background: #f9f9f9; }
+          .summary-cards { display: flex; justify-content: space-between; margin-bottom: 24px; gap: 10px; flex-wrap: wrap; }
+          .card { border: 1px solid #ccc; padding: 12px; flex: 1; min-width: 140px; border-radius: 5px; background: #f9f9f9; }
           .card p.title { font-size: 10px; color: #555; text-transform: uppercase; margin: 0 0 5px 0; font-weight: bold; }
           .card p.value { font-size: 16px; font-weight: bold; margin: 0; }
           .text-blue { color: #2563eb; }
           .text-red { color: #dc2626; }
           .text-green { color: #16a34a; }
           .text-gold { color: #b48600; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 30px; }
-          th { border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 8px; text-align: left; font-size: 10px; text-transform: uppercase;}
+          table { width: 100%; border-collapse: collapse; margin-bottom: 24px; }
+          th { border-top: 1px solid #000; border-bottom: 1px solid #000; padding: 8px; text-align: left; font-size: 10px; text-transform: uppercase; }
           td { padding: 8px; border-bottom: 1px dashed #ccc; font-size: 10px; }
           .center { text-align: center; }
           .right { text-align: right; }
+          .print-bar { margin-bottom: 16px; text-align: right; }
+          .print-btn { background: #111; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+          @media print { .print-bar { display: none; } }
         </style>
       </head>
       <body>
+        <div class="print-bar">
+          <button class="print-btn" onclick="window.print()">Imprimir / Salvar PDF</button>
+        </div>
+
         <div class="header">
-          <img src="/logoaline.png" alt="Logo" />
+          <img src="${logoUrl}" alt="Logo" />
           <div class="header-text">
             <h1>ALINE ANTUNES PRÓTESE ODONTOLÓGICA</h1>
             <p>Telefone: (31) 99526-3682</p>
@@ -213,21 +216,32 @@ export default function Reports() {
           </tbody>
         </table>
 
-        <div style="text-align: center; margin-top: 40px; font-size: 10px; color: #555;">
+        <div style="text-align: center; margin-top: 32px; font-size: 10px; color: #555;">
           <p>Aline Antunes Prótese Odontológica - Relatório gerado eletronicamente.</p>
         </div>
+
+        <script>
+          window.addEventListener('load', function() {
+            setTimeout(function() {
+              try { window.print(); } catch (e) {}
+            }, 400);
+          });
+        </script>
       </body>
       </html>
     `;
 
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
-    printWindow.focus();
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const printWindow = window.open(url, '_blank');
 
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 250);
+    if (!printWindow) {
+      toast.error("O bloqueador de pop-ups impediu a abertura do relatório. Permita pop-ups para este site.");
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
 
   const pieData = [
@@ -392,7 +406,6 @@ export default function Reports() {
             </div>
           </Card>
 
-          {/* --- NOVA TABELA EXCLUSIVA DE DESPESAS GERAIS NO PERÍODO --- */}
           <Card className="bg-neutral-900 border-neutral-800 overflow-hidden shadow-xl">
             <div className="p-6 border-b border-neutral-800">
               <h2 className="text-sm font-black text-red-400 uppercase tracking-widest">Despesas Gerais do Laboratório (Período)</h2>
