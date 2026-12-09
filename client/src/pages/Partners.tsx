@@ -100,6 +100,21 @@ export default function Partners() {
     }
   };
 
+  const openHtmlInNewTab = (htmlContent: string) => {
+    const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const win = window.open(url, "_blank");
+
+    if (!win) {
+      toast.error("Permita pop-ups no navegador para gerar o PDF.");
+      URL.revokeObjectURL(url);
+      return false;
+    }
+
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    return true;
+  };
+
   const isBirthday = (day: number, month: number) => {
     if (!day || !month) return false;
     const today = new Date();
@@ -178,8 +193,7 @@ export default function Partners() {
 
   const executeDentistPdf = () => {
     const { dentist, monthYear, monthServices } = pdfDentistData;
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return toast.error("Permita pop-ups para gerar o PDF.");
+    const logoUrl = `${window.location.origin}/logoaline.png`;
 
     let totalMes = monthServices.reduce((acc: number, curr: any) => acc + Number(curr.valor_bruto), 0);
     let rowsHtml = '';
@@ -224,10 +238,12 @@ export default function Partners() {
       <html>
       <head>
         <title>Relatorio_${dentist.nome}_${monthYear.replace('/', '-')}</title>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
           @page { margin: 15mm; size: A4 portrait; }
           body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; font-size: 11px; line-height: 1.5; padding: 10px; }
-          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
+          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
           .header h1 { font-size: 18px; margin: 0; font-weight: 900; text-transform: uppercase; letter-spacing: -0.5px; color: #fff; }
           .header p { margin: 2px 0 0 0; font-size: 11px; color: #a3a3a3; text-transform: uppercase; }
           .logo-area { background: #171717; padding: 15px 20px; border-radius: 10px; display: flex; align-items: center; gap: 15px; }
@@ -240,12 +256,18 @@ export default function Partners() {
           .summary-box { width: 260px; float: right; margin-top: 20px; background: #fff; border-radius: 8px; }
           .summary-total { display: flex; justify-content: space-between; font-weight: 900; font-size: 15px; border-top: 2px solid #111; padding-top: 8px; color: #000; }
           .clear { clear: both; }
+          .print-bar { margin-bottom: 14px; text-align: right; }
+          .print-btn { background: #171717; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+          @media print { .print-bar { display: none; } }
         </style>
       </head>
       <body>
+        <div class="print-bar">
+          <button class="print-btn" onclick="window.print()">Imprimir / Salvar PDF</button>
+        </div>
         <div class="header">
           <div class="logo-area">
-            <img src="/logoaline.png" style="width: 45px; height: 44px; object-fit: contain;" />
+            <img src="${logoUrl}" style="width: 45px; height: 44px; object-fit: contain;" />
             <div>
               <h1>ALINE ANTUNES</h1>
               <p>Prótese Odontológica</p>
@@ -277,14 +299,20 @@ export default function Partners() {
           </div>
         </div>
         <div class="clear"></div>
+        <script>
+          window.addEventListener('load', function() {
+            setTimeout(function() {
+              try { window.print(); } catch (e) {}
+            }, 400);
+          });
+        </script>
       </body>
       </html>
     `;
-    
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => { printWindow.print(); printWindow.close(); setIsExtraCostsModalOpen(false); }, 250);
+
+    if (openHtmlInNewTab(htmlContent)) {
+      setIsExtraCostsModalOpen(false);
+    }
   };
 
   // ==========================================
@@ -352,7 +380,6 @@ export default function Partners() {
         return toast.error("Não há valor a pagar (verifique as horas batidas ou o valor da hora).");
       }
       
-      // CHECA SE A CAIXINHA ESTAVA MARCADA E ENVIA PARA A API
       if (lancarDespesa) {
         try {
           await api.post("/colaboradores/pagamento", { 
@@ -368,9 +395,7 @@ export default function Partners() {
       setIsPaymentModalOpen(false);
     }
 
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return toast.error("Permita pop-ups no navegador.");
-
+    const logoUrl = `${window.location.origin}/logoaline.png`;
     let rowsHtml = '';
     pontos.forEach((p: any, idx: number) => {
       rowsHtml += `
@@ -389,10 +414,12 @@ export default function Partners() {
       <html>
       <head>
         <title>Relatório_Ponto_${colaborador.nome}_${monthYear.replace('/', '-')}</title>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
           @page { margin: 15mm; size: A4 portrait; }
           body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; font-size: 11px; line-height: 1.5; padding: 10px; }
-          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
+          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
           .header h1 { font-size: 18px; margin: 0; font-weight: 900; text-transform: uppercase; color: #fff; }
           .logo-area { background: #171717; padding: 15px 20px; border-radius: 10px; display: flex; align-items: center; gap: 15px; }
           .info { margin-bottom: 25px; background: #fafafa; padding: 15px; border: 1px solid #e5e7eb; border-radius: 12px; }
@@ -403,12 +430,18 @@ export default function Partners() {
           .summary-box { width: 300px; float: right; margin-top: 20px; background: #f0fdfa; padding: 12px; border: 1px solid #14b8a6; border-radius: 8px; }
           .summary-total { display: flex; justify-content: space-between; font-weight: 900; font-size: 14px; color: #0f766e; }
           .clear { clear: both; }
+          .print-bar { margin-bottom: 14px; text-align: right; }
+          .print-btn { background: #171717; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+          @media print { .print-bar { display: none; } }
         </style>
       </head>
       <body>
+        <div class="print-bar">
+          <button class="print-btn" onclick="window.print()">Imprimir / Salvar PDF</button>
+        </div>
         <div class="header">
           <div class="logo-area">
-            <img src="/logoaline.png" style="width: 45px; height: 44px;" />
+            <img src="${logoUrl}" style="width: 45px; height: 44px; object-fit: contain;" />
             <div>
               <h1>ALINE ANTUNES</h1>
               <p style="margin: 2px 0 0 0; font-size: 11px; color: #a3a3a3; text-transform: uppercase;">Recursos Humanos (RH)</p>
@@ -442,13 +475,18 @@ export default function Partners() {
           </div>
         ` : ''}
         <div class="clear"></div>
+        <script>
+          window.addEventListener('load', function() {
+            setTimeout(function() {
+              try { window.print(); } catch (e) {}
+            }, 400);
+          });
+        </script>
       </body>
       </html>
     `;
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
+
+    openHtmlInNewTab(htmlContent);
   };
 
   // ==========================================
@@ -526,7 +564,6 @@ export default function Partners() {
 
   // IMPRESSÃO E PAGAMENTO MOTOBOY COM CAIXINHA
   const printMotoboyReport = async (motoboy: any, monthYear: string, rotas: any[], isPayment: boolean = false, totalValue: number = 0) => {
-    
     if (isPayment && lancarDespesa) {
       try {
         await api.post("/motoboys/pagamento", {
@@ -540,9 +577,6 @@ export default function Partners() {
       }
     }
     setIsMotoboyPaymentModalOpen(false);
-
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) return toast.error("Permita pop-ups no navegador.");
 
     let totalMes = rotas.reduce((acc: number, curr: any) => acc + Number(curr.valor), 0);
     let rowsHtml = '';
@@ -564,10 +598,12 @@ export default function Partners() {
       <html>
       <head>
         <title>Relatorio_Logistica_${motoboy.nome}_${monthYear.replace('/', '-')}</title>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
           @page { margin: 15mm; size: A4 portrait; }
           body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; font-size: 11px; line-height: 1.5; padding: 10px; }
-          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
+          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
           .header h1 { font-size: 18px; margin: 0; font-weight: 900; text-transform: uppercase; color: #111; }
           .info { margin-bottom: 25px; background: #fafafa; padding: 15px; border: 1px solid #e5e5e7; border-radius: 12px; }
           .info p { margin: 4px 0; font-size: 12px; }
@@ -578,9 +614,15 @@ export default function Partners() {
           .summary-box { width: 260px; float: right; margin-top: 20px; background: #fff; border-radius: 8px; }
           .summary-total { display: flex; justify-content: space-between; font-weight: 900; font-size: 15px; border-top: 2px solid #111; padding-top: 8px; }
           .clear { clear: both; }
+          .print-bar { margin-bottom: 14px; text-align: right; }
+          .print-btn { background: #171717; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+          @media print { .print-bar { display: none; } }
         </style>
       </head>
       <body>
+        <div class="print-bar">
+          <button class="print-btn" onclick="window.print()">Imprimir / Salvar PDF</button>
+        </div>
         <div class="header">
           <div>
             <h1>ALINE ANTUNES</h1>
@@ -611,13 +653,18 @@ export default function Partners() {
           </div>
         </div>
         <div class="clear"></div>
+        <script>
+          window.addEventListener('load', function() {
+            setTimeout(function() {
+              try { window.print(); } catch (e) {}
+            }, 400);
+          });
+        </script>
       </body>
       </html>
     `;
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
+
+    openHtmlInNewTab(htmlContent);
   };
 
   const inputBaseStyle = "bg-neutral-900 border-neutral-800 text-white placeholder-neutral-600 focus-visible:ring-1 focus-visible:ring-[#DEAE60]/50";
@@ -735,7 +782,6 @@ export default function Partners() {
                   </div>
                 </div>
 
-                {/* CHECKBOX DA DESPESA OPERACIONAL */}
                 <div className="flex items-center gap-3 p-3 bg-neutral-950/50 border border-neutral-800 rounded-lg mt-4 cursor-pointer hover:bg-neutral-900/50 transition-colors" onClick={() => setLancarDespesa(!lancarDespesa)}>
                   <input type="checkbox" checked={lancarDespesa} onChange={(e) => setLancarDespesa(e.target.checked)} className="w-5 h-5 rounded border-neutral-700 bg-neutral-900 text-green-500 focus:ring-green-500 cursor-pointer" />
                   <div>
@@ -788,7 +834,6 @@ export default function Partners() {
                   </div>
                 </div>
 
-                {/* CHECKBOX DA DESPESA OPERACIONAL */}
                 <div className="flex items-center gap-3 p-3 bg-neutral-950/50 border border-neutral-800 rounded-lg mt-4 cursor-pointer hover:bg-neutral-900/50 transition-colors" onClick={() => setLancarDespesa(!lancarDespesa)}>
                   <input type="checkbox" checked={lancarDespesa} onChange={(e) => setLancarDespesa(e.target.checked)} className="w-5 h-5 rounded border-neutral-700 bg-neutral-900 text-[#DEAE60] focus:ring-[#DEAE60] cursor-pointer" />
                   <div>
@@ -906,7 +951,7 @@ export default function Partners() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div className="bg-neutral-900 border border-neutral-800 p-6 rounded-2xl w-full max-w-md relative">
             <button onClick={() => setIsRotaModalOpen(false)} className="absolute top-4 right-4 text-neutral-500"><X className="w-5 h-5"/></button>
-            <h3 className="text-xl font-black text-white uppercase mb-6 flex items-center gap-2"><Map className="w-5 h-5 text-[#DEAE60]"/> Registrar Rota</h3>
+            <h3 className="text-xl font-black text-white uppercase mb-6 flex items-center gap-2"> Registrar Rota</h3>
             <form onSubmit={handleSaveRota} className="space-y-4">
               <div className="space-y-2">
                 <Label className="text-xs font-bold text-neutral-400 uppercase">Motoboy *</Label>
@@ -1202,7 +1247,7 @@ export default function Partners() {
           </div>
           <div className="flex flex-col sm:flex-row gap-3">
             <Button variant="outline" onClick={() => setIsMotoboyModalOpen(true)} className="bg-transparent border-neutral-700 text-white hover:bg-neutral-800 font-bold rounded-lg h-10 w-full sm:w-auto">Novo Motoboy</Button>
-            <Button onClick={() => setIsRotaModalOpen(true)} className="bg-[#DEAE60] hover:bg-[#DEAE60]/90 text-neutral-950 font-bold rounded-lg h-10 w-full sm:w-auto"><Map className="w-4 h-4 mr-2" /> Registrar Rota</Button>
+            <Button onClick={() => setIsRotaModalOpen(true)} className="bg-[#DEAE60] hover:bg-[#DEAE60]/90 text-neutral-950 font-bold rounded-lg h-10 w-full sm:w-auto"> Registrar Rota</Button>
           </div>
         </div>
 
