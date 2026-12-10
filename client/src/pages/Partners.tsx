@@ -101,27 +101,29 @@ export default function Partners() {
   };
 
   const openPrintWindow = (htmlContent: string) => {
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) {
-      toast.error("Permita pop-ups no navegador para gerar o PDF.");
-      return false;
+  const windowName = `relatorio_pdf_${Date.now()}`;
+  const printWindow = window.open("", windowName);
+
+  if (!printWindow) {
+    toast.error("Permita pop-ups no navegador para gerar o PDF.");
+    return false;
+  }
+
+  printWindow.document.open();
+  printWindow.document.write(htmlContent);
+  printWindow.document.close();
+
+  setTimeout(() => {
+    try {
+      printWindow.focus();
+      printWindow.print();
+    } catch (e) {
+      console.error("Erro ao abrir impressão:", e);
     }
+  }, 400);
 
-    printWindow.document.open();
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
-    printWindow.focus();
-
-    setTimeout(() => {
-      try {
-        printWindow.print();
-      } catch (e) {
-        console.error("Erro ao disparar impressão:", e);
-      }
-    }, 300);
-
-    return true;
-  };
+  return true;
+};
 
   const isBirthday = (day: number, month: number) => {
     if (!day || !month) return false;
