@@ -100,18 +100,26 @@ export default function Partners() {
     }
   };
 
-  const openHtmlInNewTab = (htmlContent: string) => {
-    const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const win = window.open(url, "_blank");
-
-    if (!win) {
+  const openPrintWindow = (htmlContent: string) => {
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) {
       toast.error("Permita pop-ups no navegador para gerar o PDF.");
-      URL.revokeObjectURL(url);
       return false;
     }
 
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    printWindow.document.open();
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+    printWindow.focus();
+
+    setTimeout(() => {
+      try {
+        printWindow.print();
+      } catch (e) {
+        console.error("Erro ao disparar impressão:", e);
+      }
+    }, 300);
+
     return true;
   };
 
@@ -193,7 +201,6 @@ export default function Partners() {
 
   const executeDentistPdf = () => {
     const { dentist, monthYear, monthServices } = pdfDentistData;
-    const logoUrl = `${window.location.origin}/logoaline.png`;
 
     let totalMes = monthServices.reduce((acc: number, curr: any) => acc + Number(curr.valor_bruto), 0);
     let rowsHtml = '';
@@ -243,7 +250,7 @@ export default function Partners() {
         <style>
           @page { margin: 15mm; size: A4 portrait; }
           body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; font-size: 11px; line-height: 1.5; padding: 10px; }
-          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
           .header h1 { font-size: 18px; margin: 0; font-weight: 900; text-transform: uppercase; letter-spacing: -0.5px; color: #fff; }
           .header p { margin: 2px 0 0 0; font-size: 11px; color: #a3a3a3; text-transform: uppercase; }
           .logo-area { background: #171717; padding: 15px 20px; border-radius: 10px; display: flex; align-items: center; gap: 15px; }
@@ -256,18 +263,12 @@ export default function Partners() {
           .summary-box { width: 260px; float: right; margin-top: 20px; background: #fff; border-radius: 8px; }
           .summary-total { display: flex; justify-content: space-between; font-weight: 900; font-size: 15px; border-top: 2px solid #111; padding-top: 8px; color: #000; }
           .clear { clear: both; }
-          .print-bar { margin-bottom: 14px; text-align: right; }
-          .print-btn { background: #171717; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; }
-          @media print { .print-bar { display: none; } }
         </style>
       </head>
       <body>
-        <div class="print-bar">
-          <button class="print-btn" onclick="window.print()">Imprimir / Salvar PDF</button>
-        </div>
         <div class="header">
           <div class="logo-area">
-            <img src="${logoUrl}" style="width: 45px; height: 44px; object-fit: contain;" />
+            <img src="/logoaline.png" style="width: 45px; height: 44px; object-fit: contain;" />
             <div>
               <h1>ALINE ANTUNES</h1>
               <p>Prótese Odontológica</p>
@@ -299,18 +300,11 @@ export default function Partners() {
           </div>
         </div>
         <div class="clear"></div>
-        <script>
-          window.addEventListener('load', function() {
-            setTimeout(function() {
-              try { window.print(); } catch (e) {}
-            }, 400);
-          });
-        </script>
       </body>
       </html>
     `;
 
-    if (openHtmlInNewTab(htmlContent)) {
+    if (openPrintWindow(htmlContent)) {
       setIsExtraCostsModalOpen(false);
     }
   };
@@ -395,7 +389,6 @@ export default function Partners() {
       setIsPaymentModalOpen(false);
     }
 
-    const logoUrl = `${window.location.origin}/logoaline.png`;
     let rowsHtml = '';
     pontos.forEach((p: any, idx: number) => {
       rowsHtml += `
@@ -419,7 +412,7 @@ export default function Partners() {
         <style>
           @page { margin: 15mm; size: A4 portrait; }
           body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; font-size: 11px; line-height: 1.5; padding: 10px; }
-          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
           .header h1 { font-size: 18px; margin: 0; font-weight: 900; text-transform: uppercase; color: #fff; }
           .logo-area { background: #171717; padding: 15px 20px; border-radius: 10px; display: flex; align-items: center; gap: 15px; }
           .info { margin-bottom: 25px; background: #fafafa; padding: 15px; border: 1px solid #e5e7eb; border-radius: 12px; }
@@ -430,18 +423,12 @@ export default function Partners() {
           .summary-box { width: 300px; float: right; margin-top: 20px; background: #f0fdfa; padding: 12px; border: 1px solid #14b8a6; border-radius: 8px; }
           .summary-total { display: flex; justify-content: space-between; font-weight: 900; font-size: 14px; color: #0f766e; }
           .clear { clear: both; }
-          .print-bar { margin-bottom: 14px; text-align: right; }
-          .print-btn { background: #171717; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; }
-          @media print { .print-bar { display: none; } }
         </style>
       </head>
       <body>
-        <div class="print-bar">
-          <button class="print-btn" onclick="window.print()">Imprimir / Salvar PDF</button>
-        </div>
         <div class="header">
           <div class="logo-area">
-            <img src="${logoUrl}" style="width: 45px; height: 44px; object-fit: contain;" />
+            <img src="/logoaline.png" style="width: 45px; height: 44px;" />
             <div>
               <h1>ALINE ANTUNES</h1>
               <p style="margin: 2px 0 0 0; font-size: 11px; color: #a3a3a3; text-transform: uppercase;">Recursos Humanos (RH)</p>
@@ -475,18 +462,11 @@ export default function Partners() {
           </div>
         ` : ''}
         <div class="clear"></div>
-        <script>
-          window.addEventListener('load', function() {
-            setTimeout(function() {
-              try { window.print(); } catch (e) {}
-            }, 400);
-          });
-        </script>
       </body>
       </html>
     `;
 
-    openHtmlInNewTab(htmlContent);
+    openPrintWindow(htmlContent);
   };
 
   // ==========================================
@@ -603,7 +583,7 @@ export default function Partners() {
         <style>
           @page { margin: 15mm; size: A4 portrait; }
           body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; font-size: 11px; line-height: 1.5; padding: 10px; }
-          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+          .header { border-bottom: 2px solid #DEAE60; padding-bottom: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
           .header h1 { font-size: 18px; margin: 0; font-weight: 900; text-transform: uppercase; color: #111; }
           .info { margin-bottom: 25px; background: #fafafa; padding: 15px; border: 1px solid #e5e5e7; border-radius: 12px; }
           .info p { margin: 4px 0; font-size: 12px; }
@@ -614,15 +594,9 @@ export default function Partners() {
           .summary-box { width: 260px; float: right; margin-top: 20px; background: #fff; border-radius: 8px; }
           .summary-total { display: flex; justify-content: space-between; font-weight: 900; font-size: 15px; border-top: 2px solid #111; padding-top: 8px; }
           .clear { clear: both; }
-          .print-bar { margin-bottom: 14px; text-align: right; }
-          .print-btn { background: #171717; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; }
-          @media print { .print-bar { display: none; } }
         </style>
       </head>
       <body>
-        <div class="print-bar">
-          <button class="print-btn" onclick="window.print()">Imprimir / Salvar PDF</button>
-        </div>
         <div class="header">
           <div>
             <h1>ALINE ANTUNES</h1>
@@ -653,18 +627,11 @@ export default function Partners() {
           </div>
         </div>
         <div class="clear"></div>
-        <script>
-          window.addEventListener('load', function() {
-            setTimeout(function() {
-              try { window.print(); } catch (e) {}
-            }, 400);
-          });
-        </script>
       </body>
       </html>
     `;
 
-    openHtmlInNewTab(htmlContent);
+    openPrintWindow(htmlContent);
   };
 
   const inputBaseStyle = "bg-neutral-900 border-neutral-800 text-white placeholder-neutral-600 focus-visible:ring-1 focus-visible:ring-[#DEAE60]/50";
