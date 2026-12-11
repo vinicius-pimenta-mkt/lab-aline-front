@@ -7,13 +7,244 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import {
   Users, Plus, Printer, Gift, ChevronDown, ChevronUp, Phone,
-  Calendar as CalendarIcon, X, Bike, Map, Pencil, Trash2, UserCheck,
+  Calendar as CalendarIcon, X, Bike, Pencil, Trash2, UserCheck,
   Clock, Receipt, Eye, DollarSign
 } from "lucide-react";
+
+// =========================================================================
+// GERADOR NATIVO DE PDF (%PDF-1.4) SEM DEPENDÊNCIAS EXTERNAS
+// =========================================================================
+interface PdfTableColumn {
+  header: string;
+  width: number;
+  align?: "left" | "center" | "right";
+}
+
+function buildNativePdfBytes(options: {
+  title: string;
+  subtitle: string;
+  metaLines: string[];
+  columns: PdfTableColumn[];
+  rows: string[][];
+  footerTotal?: string;
+}): Uint8Array {
+  const toWinAnsi = (input: string) => {
+    const clean = String(input || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^\x20-\x7E]/g, " ");
+    return clean.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+  };
+
+  const wrapText = (text: string, maxChars: number): string[] => {
+    const rawLines = String(text || "-").split("\n");
+    const result: string[] = [];
+    for (const raw of rawLines) {
+      const words = raw.trim().split(/\s+/);
+      let current = "";
+      for (const word of words) {
+        if (!current) {
+          current = word.length > maxChars ? word.slice(0, maxChars) : word;
+        } else if (current.length + 1 + word.length <= maxChars) {
+          current += " " + word;
+        } else {
+          result.push(current);
+          current = word.length > maxChars ? word.slice(0, maxChars) : word;
+        }
+      }
+      if (current) result.push(current);
+    }
+    return result.length ? result : ["-"];
+  };
+
+  const pageWidth = 595.28;
+  const pageHeight = 841.89;
+  const marginX = 36;
+  const contentWidth = pageWidth - marginX * 2;
+  const pagesOps: string[][] = [[]];
+  let pageIdx = 0;
+
+  const pushOp = (op: string) => {
+    pagesOps[pageIdx].push(op);
+  };
+
+  const drawText = (
+    text: string,
+    x: number,
+    y: number,
+    size: number,
+    bold = false,
+    rgb: [number, number, number] = [0.1, 0.1, 0.1]
+  ) => {
+    const fontKey = bold ? "/F2" : "/F1";
+    pushOp(
+      `BT ${rgb[0].toFixed(3)} ${rgb[1].toFixed(3)} ${rgb[2].toFixed(3)} rg ${fontKey} ${size} Tf 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm (${toWinAnsi(text)}) Tj ET`
+    );
+  };
+
+  const drawRect = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    rgb: [number, number, number]
+  ) => {
+    pushOp(
+      `q ${rgb[0].toFixed(3)} ${rgb[1].toFixed(3)} ${rgb[2].toFixed(3)} rg ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f Q`
+    );
+  };
+
+  const drawLine = (x1: number, y1: number, x2: number, y2: number) => {
+    pushOp(
+      `q 0.85 0.85 0.85 RG 0.5 w ${x1.toFixed(2)} ${y1.toFixed(2)} m ${x2.toFixed(2)} ${y2.toFixed(2)} l S Q`
+    );
+  };
+
+  const drawTableHeader = (topY: number) => {
+    drawRect(marginX, topY - 20, contentWidth, 20, [0.09, 0.09, 0.09]);
+    let curX = marginX;
+    for (const col of options.columns) {
+      const textWidthEst = col.header.length * 4.5;
+      let tx = curX + 4;
+      if (col.align === "center") tx = curX + Math.max(4, (col.width - textWidthEst) / 2);
+      if (col.align === "right") tx = curX + Math.max(4, col.width - textWidthEst - 6);
+      drawText(col.header, tx, topY - 13, 8, true, [1, 1, 1]);
+      curX += col.width;
+    }
+    return topY - 20;
+  };
+
+  // Cabeçalho da primeira página
+  let cursorY = pageHeight - 36;
+  drawRect(marginX, cursorY - 52, contentWidth, 52, [0.09, 0.09, 0.09]);
+  drawText(options.title, marginX + 12, cursorY - 22, 13, true, [0.871, 0.682, 0.376]);
+  drawText(options.subtitle, marginX + 12, cursorY - 38, 8.5, false, [0.8, 0.8, 0.8]);
+  cursorY -= 68;
+
+  options.metaLines.forEach((line, idx) => {
+    drawText(line, marginX, cursorY, 9.5, idx === 0, [0.12, 0.12, 0.12]);
+    cursorY -= 15;
+  });
+
+  cursorY -= 6;
+  cursorY = drawTableHeader(cursorY);
+
+  // Linhas da tabela
+  for (let rIdx = 0; rIdx < options.rows.length; rIdx++) {
+    const row = options.rows[rIdx];
+    const wrappedCells = options.columns.map((col, cIdx) => {
+      const approxChars = Math.max(4, Math.floor((col.width - 8) / 4.4));
+      return wrapText(row[cIdx] ?? "-", approxChars);
+    });
+    const maxLines = Math.max(...wrappedCells.map((c) => c.length));
+    const rowHeight = Math.max(18, maxLines * 11 + 6);
+
+    if (cursorY - rowHeight < 65) {
+      pagesOps.push([]);
+      pageIdx++;
+      cursorY = pageHeight - 40;
+      cursorY = drawTableHeader(cursorY);
+    }
+
+    if (rIdx % 2 === 1) {
+      drawRect(marginX, cursorY - rowHeight, contentWidth, rowHeight, [0.965, 0.965, 0.965]);
+    }
+
+    let curX = marginX;
+    options.columns.forEach((col, cIdx) => {
+      const lines = wrappedCells[cIdx];
+      lines.forEach((lineText, lIdx) => {
+        const estW = lineText.length * 4.3;
+        let tx = curX + 4;
+        if (col.align === "center") tx = curX + Math.max(4, (col.width - estW) / 2);
+        if (col.align === "right") tx = curX + Math.max(4, col.width - estW - 6);
+        const ty = cursorY - 12 - lIdx * 11;
+        drawText(lineText, tx, ty, 8, false, [0.12, 0.12, 0.12]);
+      });
+      curX += col.width;
+    });
+
+    cursorY -= rowHeight;
+    drawLine(marginX, cursorY, marginX + contentWidth, cursorY);
+  }
+
+  if (options.footerTotal) {
+    if (cursorY - 30 < 40) {
+      pagesOps.push([]);
+      pageIdx++;
+      cursorY = pageHeight - 40;
+    }
+    cursorY -= 22;
+    const estTotalW = options.footerTotal.length * 6.2;
+    drawText(
+      options.footerTotal,
+      Math.max(marginX, marginX + contentWidth - estTotalW),
+      cursorY,
+      11,
+      true,
+      [0.07, 0.07, 0.07]
+    );
+  }
+
+  // Montagem binária do ficheiro PDF
+  const encoder = new TextEncoder();
+  const objects: string[] = [];
+
+  // 1: Catalog, 2: Pages, 3: Helvetica, 4: Helvetica-Bold
+  const pageCount = pagesOps.length;
+  const pageObjIds: number[] = [];
+  for (let i = 0; i < pageCount; i++) {
+    pageObjIds.push(5 + i * 2);
+  }
+
+  objects[1] = `<< /Type /Catalog /Pages 2 0 R >>`;
+  objects[2] = `<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageCount} >>`;
+  objects[3] = `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`;
+  objects[4] = `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>`;
+
+  for (let i = 0; i < pageCount; i++) {
+    const pageObjId = 5 + i * 2;
+    const contentObjId = pageObjId + 1;
+    const streamStr = pagesOps[i].join("\n");
+    const streamLen = encoder.encode(streamStr).length;
+
+    objects[pageObjId] =
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] ` +
+      `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObjId} 0 R >>`;
+    objects[contentObjId] = `<< /Length ${streamLen} >>\nstream\n${streamStr}\nendstream`;
+  }
+
+  const chunks: Uint8Array[] = [encoder.encode("%PDF-1.4\n")];
+  const offsets: number[] = [0];
+  let byteOffset = chunks[0].length;
+
+  for (let id = 1; id < objects.length; id++) {
+    offsets[id] = byteOffset;
+    const objBytes = encoder.encode(`${id} 0 obj\n${objects[id]}\nendobj\n`);
+    chunks.push(objBytes);
+    byteOffset += objBytes.length;
+  }
+
+  const xrefOffset = byteOffset;
+  let xref = `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+  for (let id = 1; id < objects.length; id++) {
+    xref += `${String(offsets[id]).padStart(10, "0")} 00000 n \n`;
+  }
+  const trailer = `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  chunks.push(encoder.encode(xref + trailer));
+
+  const totalLength = chunks.reduce((sum, c) => sum + c.length, 0);
+  const pdfBytes = new Uint8Array(totalLength);
+  let pos = 0;
+  for (const chunk of chunks) {
+    pdfBytes.set(chunk, pos);
+    pos += chunk.length;
+  }
+
+  return pdfBytes;
+}
 
 export default function Partners() {
   const [, setLocation] = useLocation();
@@ -117,22 +348,30 @@ export default function Partners() {
     return `R$ ${Number(value || 0).toFixed(2).replace(".", ",")}`;
   };
 
-  const shareOrDownloadPdf = async (doc: jsPDF, rawFileName: string) => {
+  const shareOrDownloadPdf = async (pdfBytes: Uint8Array, rawFileName: string) => {
     const fileName = `${sanitizeFileName(rawFileName)}.pdf`;
-    const pdfBlob = doc.output("blob");
-    const pdfFile = new File([pdfBlob], fileName, { type: "application/pdf" });
+    const pdfBlob = new Blob([pdfBytes], { type: "application/pdf" });
+    const pdfFile = new File([pdfBlob], fileName, {
+      type: "application/pdf",
+      lastModified: Date.now()
+    });
 
-    try {
-      if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+    const canShareFiles =
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      (!navigator.canShare || navigator.canShare({ files: [pdfFile] }));
+
+    if (canShareFiles) {
+      try {
         await navigator.share({
           files: [pdfFile],
           title: fileName
         });
         return true;
-      }
-    } catch (err: any) {
-      if (err?.name === "AbortError") {
-        return false;
+      } catch (err: any) {
+        if (err?.name === "AbortError") {
+          return false;
+        }
       }
     }
 
@@ -141,10 +380,11 @@ export default function Partners() {
     const link = document.createElement("a");
     link.href = url;
     link.download = fileName;
+    link.target = "_blank";
     document.body.appendChild(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
     toast.success("PDF gerado para download.");
     return true;
   };
@@ -235,35 +475,16 @@ export default function Partners() {
 
     try {
       const { dentist, monthYear, monthServices } = pdfDentistData;
-      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
       const emissao = new Date().toLocaleDateString("pt-BR");
 
-      // Cabeçalho
-      doc.setFillColor(23, 23, 23);
-      doc.rect(14, 12, 182, 20, "F");
-      doc.setTextColor(222, 174, 96);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(14);
-      doc.text("ALINE ANTUNES - PROTESE ODONTOLOGICA", 18, 21);
-      doc.setTextColor(200, 200, 200);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.text(`EMISSAO: ${emissao}`, 18, 28);
-
-      // Dados do parceiro
-      doc.setTextColor(30, 30, 30);
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "bold");
-      doc.text(`DENTISTA PARCEIRO: ${String(dentist.nome || "").toUpperCase()}`, 14, 40);
-      doc.setFont("helvetica", "normal");
-      doc.text(`PERIODO DE FECHAMENTO: Mes ${monthYear}`, 14, 46);
-      if (dentist.cidade) {
-        doc.text(`CIDADE: ${String(dentist.cidade).toUpperCase()}`, 115, 46);
-      }
+      const metaLines = [
+        `DENTISTA PARCEIRO: ${String(dentist.nome || "").toUpperCase()}`,
+        `PERIODO DE FECHAMENTO: Mes ${monthYear}${dentist.cidade ? `   |   CIDADE: ${String(dentist.cidade).toUpperCase()}` : ""}`
+      ];
 
       let totalMes = monthServices.reduce((acc: number, curr: any) => acc + Number(curr.valor_bruto || 0), 0);
 
-      const tableRows: any[] = monthServices.map((s: any, idx: number) => {
+      const tableRows: string[][] = monthServices.map((s: any, idx: number) => {
         const dataFormatada = s.data_saida
           ? new Date(s.data_saida + "T00:00:00").toLocaleDateString("pt-BR")
           : "-";
@@ -286,7 +507,7 @@ export default function Partners() {
         if (!Number.isNaN(v)) {
           totalMes += v;
           tableRows.push([
-            "•",
+            "-",
             "-",
             "-",
             `[Custo Extra] ${String(extra.descricao).toUpperCase()}`,
@@ -296,30 +517,24 @@ export default function Partners() {
         }
       });
 
-      autoTable(doc, {
-        startY: 52,
-        head: [["#", "Saida", "Paciente / Contato", "Procedimento Executado", "Pagto", "Valor"]],
-        body: tableRows,
-        styles: { fontSize: 8.5, cellPadding: 2.5 },
-        headStyles: { fillColor: [23, 23, 23], textColor: [255, 255, 255] },
-        columnStyles: {
-          0: { halign: "center", cellWidth: 10 },
-          1: { cellWidth: 22 },
-          2: { cellWidth: 46 },
-          3: { cellWidth: 58 },
-          4: { halign: "center", cellWidth: 20 },
-          5: { halign: "right", cellWidth: 26 }
-        }
+      const pdfBytes = buildNativePdfBytes({
+        title: "ALINE ANTUNES - PROTESE ODONTOLOGICA",
+        subtitle: `EMISSAO: ${emissao}`,
+        metaLines,
+        columns: [
+          { header: "#", width: 26, align: "center" },
+          { header: "Saida", width: 62, align: "left" },
+          { header: "Paciente / Contato", width: 132, align: "left" },
+          { header: "Procedimento Executado", width: 168, align: "left" },
+          { header: "Pagto", width: 57, align: "center" },
+          { header: "Valor", width: 78, align: "right" }
+        ],
+        rows: tableRows,
+        footerTotal: `TOTAL DO FECHAMENTO: ${formatBRL(totalMes)}`
       });
 
-      const finalY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 10 : 75;
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(12);
-      doc.setTextColor(17, 17, 17);
-      doc.text(`TOTAL DO FECHAMENTO: ${formatBRL(totalMes)}`, 196, finalY, { align: "right" });
-
       const shared = await shareOrDownloadPdf(
-        doc,
+        pdfBytes,
         `Relatorio_${dentist.nome}_${monthYear.replace("/", "-")}`
       );
       if (shared) {
@@ -412,7 +627,40 @@ export default function Partners() {
     setIsGeneratingPdf(true);
 
     try {
-      if (isPayment && lancarDespesa) {
+      const emissao = new Date().toLocaleDateString("pt-BR");
+      const rows = pontosList.map((p: any, idx: number) => [
+        String(idx + 1).padStart(2, "0"),
+        p.data ? new Date(p.data + "T00:00:00").toLocaleDateString("pt-BR") : "-",
+        p.entrada || "-",
+        p.saida || "-",
+        calcHoras(p.entrada, p.saida)
+      ]);
+
+      const pdfBytes = buildNativePdfBytes({
+        title: "ALINE ANTUNES - RECURSOS HUMANOS (RH)",
+        subtitle: `FECHAMENTO: ${emissao}`,
+        metaLines: [
+          `COLABORADOR: ${String(colaborador.nome || "").toUpperCase()}`,
+          `CARGO/FUNCAO: ${colaborador.cargo || "Nao especificado"}`,
+          `PERIODO DE APURACAO: Mes ${monthYear}`
+        ],
+        columns: [
+          { header: "#", width: 34, align: "center" },
+          { header: "Data do Expediente", width: 185, align: "left" },
+          { header: "Entrada", width: 92, align: "center" },
+          { header: "Saida", width: 92, align: "center" },
+          { header: "Total de Horas", width: 120, align: "center" }
+        ],
+        rows,
+        footerTotal: isPayment ? `SALARIO LIQUIDO A PAGAR: ${formatBRL(calculatedTotal)}` : undefined
+      });
+
+      const shared = await shareOrDownloadPdf(
+        pdfBytes,
+        `Relatorio_Ponto_${colaborador.nome}_${monthYear.replace("/", "-")}`
+      );
+
+      if (isPayment && shared && lancarDespesa) {
         try {
           await api.post("/colaboradores/pagamento", {
             colaborador_nome: colaborador.nome,
@@ -425,61 +673,6 @@ export default function Partners() {
         }
       }
 
-      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      const emissao = new Date().toLocaleDateString("pt-BR");
-
-      doc.setFillColor(23, 23, 23);
-      doc.rect(14, 12, 182, 20, "F");
-      doc.setTextColor(222, 174, 96);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(14);
-      doc.text("ALINE ANTUNES - RECURSOS HUMANOS (RH)", 18, 21);
-      doc.setTextColor(200, 200, 200);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.text(`FECHAMENTO: ${emissao}`, 18, 28);
-
-      doc.setTextColor(30, 30, 30);
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "bold");
-      doc.text(`COLABORADOR: ${String(colaborador.nome || "").toUpperCase()}`, 14, 40);
-      doc.setFont("helvetica", "normal");
-      doc.text(`CARGO/FUNCAO: ${colaborador.cargo || "Nao especificado"}`, 14, 46);
-      doc.text(`PERIODO DE APURACAO: Mes ${monthYear}`, 14, 52);
-
-      const rows = pontosList.map((p: any, idx: number) => [
-        String(idx + 1).padStart(2, "0"),
-        p.data ? new Date(p.data + "T00:00:00").toLocaleDateString("pt-BR") : "-",
-        p.entrada || "-",
-        p.saida || "-",
-        calcHoras(p.entrada, p.saida)
-      ]);
-
-      autoTable(doc, {
-        startY: 58,
-        head: [["#", "Data do Expediente", "Entrada", "Saida", "Total de Horas"]],
-        body: rows,
-        styles: { fontSize: 9, cellPadding: 2.5 },
-        headStyles: { fillColor: [23, 23, 23], textColor: [255, 255, 255] },
-        columnStyles: {
-          0: { halign: "center", cellWidth: 12 },
-          2: { halign: "center", cellWidth: 32 },
-          3: { halign: "center", cellWidth: 32 },
-          4: { halign: "center", cellWidth: 42 }
-        }
-      });
-
-      if (isPayment) {
-        const finalY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 10 : 80;
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(12);
-        doc.text(`SALARIO LIQUIDO A PAGAR: ${formatBRL(calculatedTotal)}`, 196, finalY, { align: "right" });
-      }
-
-      const shared = await shareOrDownloadPdf(
-        doc,
-        `Relatorio_Ponto_${colaborador.nome}_${monthYear.replace("/", "-")}`
-      );
       if (isPayment && shared) {
         setIsPaymentModalOpen(false);
       }
@@ -532,7 +725,7 @@ export default function Partners() {
   };
 
   const handleDeleteRota = async (id: number) => {
-    if (!confirm("Tem certeza que deseja excluir esta corrida?")) return;
+    if (!confirm("Tem a certeza que deseja excluir esta corrida?")) return;
     try {
       await api.delete(`/motoboys/rotas/${id}`);
       toast.success("Rota excluída com sucesso!");
@@ -583,7 +776,41 @@ export default function Partners() {
     setIsGeneratingPdf(true);
 
     try {
-      if (isPayment && lancarDespesa) {
+      const totalMes = rotasList.reduce((acc: number, curr: any) => acc + Number(curr.valor || 0), 0);
+      const emissao = new Date().toLocaleDateString("pt-BR");
+
+      const rows = rotasList.map((r: any, idx: number) => [
+        String(idx + 1).padStart(2, "0"),
+        r.data ? new Date(r.data + "T00:00:00").toLocaleDateString("pt-BR") : "-",
+        String(r.de_onde || "").toUpperCase(),
+        String(r.para_onde || "").toUpperCase(),
+        formatBRL(Number(r.valor || 0))
+      ]);
+
+      const pdfBytes = buildNativePdfBytes({
+        title: "ALINE ANTUNES - LOGISTICA E MOTOBOYS",
+        subtitle: `EMISSAO: ${emissao}`,
+        metaLines: [
+          `MOTOBOY: ${String(motoboy.nome || "").toUpperCase()}`,
+          `PERIODO DE FECHAMENTO: Mes ${monthYear}`
+        ],
+        columns: [
+          { header: "#", width: 34, align: "center" },
+          { header: "Data", width: 74, align: "left" },
+          { header: "Origem (De)", width: 165, align: "left" },
+          { header: "Destino (Para)", width: 165, align: "left" },
+          { header: "Valor", width: 85, align: "right" }
+        ],
+        rows,
+        footerTotal: `TOTAL A PAGAR: ${formatBRL(totalMes)}`
+      });
+
+      const shared = await shareOrDownloadPdf(
+        pdfBytes,
+        `Relatorio_Logistica_${motoboy.nome}_${monthYear.replace("/", "-")}`
+      );
+
+      if (isPayment && shared && lancarDespesa) {
         try {
           await api.post("/motoboys/pagamento", {
             motoboy_nome: motoboy.nome,
@@ -596,58 +823,6 @@ export default function Partners() {
         }
       }
 
-      const totalMes = rotasList.reduce((acc: number, curr: any) => acc + Number(curr.valor || 0), 0);
-      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      const emissao = new Date().toLocaleDateString("pt-BR");
-
-      doc.setFillColor(23, 23, 23);
-      doc.rect(14, 12, 182, 20, "F");
-      doc.setTextColor(222, 174, 96);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(14);
-      doc.text("ALINE ANTUNES - LOGISTICA E MOTOBOYS", 18, 21);
-      doc.setTextColor(200, 200, 200);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.text(`EMISSAO: ${emissao}`, 18, 28);
-
-      doc.setTextColor(30, 30, 30);
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "bold");
-      doc.text(`MOTOBOY: ${String(motoboy.nome || "").toUpperCase()}`, 14, 40);
-      doc.setFont("helvetica", "normal");
-      doc.text(`PERIODO DE FECHAMENTO: Mes ${monthYear}`, 14, 46);
-
-      const rows = rotasList.map((r: any, idx: number) => [
-        String(idx + 1).padStart(2, "0"),
-        r.data ? new Date(r.data + "T00:00:00").toLocaleDateString("pt-BR") : "-",
-        String(r.de_onde || "").toUpperCase(),
-        String(r.para_onde || "").toUpperCase(),
-        formatBRL(Number(r.valor || 0))
-      ]);
-
-      autoTable(doc, {
-        startY: 52,
-        head: [["#", "Data", "Origem (De)", "Destino (Para)", "Valor"]],
-        body: rows,
-        styles: { fontSize: 9, cellPadding: 2.5 },
-        headStyles: { fillColor: [23, 23, 23], textColor: [255, 255, 255] },
-        columnStyles: {
-          0: { halign: "center", cellWidth: 12 },
-          1: { cellWidth: 26 },
-          4: { halign: "right", cellWidth: 30 }
-        }
-      });
-
-      const finalY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 10 : 75;
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(12);
-      doc.text(`TOTAL A PAGAR: ${formatBRL(totalMes)}`, 196, finalY, { align: "right" });
-
-      const shared = await shareOrDownloadPdf(
-        doc,
-        `Relatorio_Logistica_${motoboy.nome}_${monthYear.replace("/", "-")}`
-      );
       if (isPayment && shared) {
         setIsMotoboyPaymentModalOpen(false);
       }
